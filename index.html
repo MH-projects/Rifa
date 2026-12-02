@@ -1,16 +1,16 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Control de Rifa</title>
+<title>Rifa 06 de Enero 2027</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
 <style>
 :root {
   --green:#16a34a;
   --red:#dc4444;
+  --blue:#2563eb;
   --bg:#f5f6f8;
   --card:#fff;
   --text:#202938;
@@ -27,12 +27,34 @@ header {
   margin:auto;
   padding:24px 18px 12px;
 }
+.header-top {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:12px;
+  flex-wrap:wrap;
+}
 h1 {margin:0;font-size:26px}
 .sub {color:#77808e;font-size:13px;margin-top:6px}
+.auth-box {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.welcome {
+  font-size:14px;
+  font-weight:bold;
+  color:var(--green);
+}
+.login-btn, .logout-btn {
+  white-space:nowrap;
+}
+.logout-btn {background:#64748b}
 main {max-width:1100px;margin:auto;padding:12px 18px 40px}
 .stats {
   display:grid;
-  grid-template-columns:repeat(4,1fr);
+  grid-template-columns:repeat(5,1fr);
   gap:12px;
 }
 .stat {
@@ -45,6 +67,7 @@ main {max-width:1100px;margin:auto;padding:12px 18px 40px}
 .stat span {font-size:13px;color:#77808e}
 .green {color:var(--green)}
 .red {color:var(--red)}
+.blue {color:var(--blue)}
 .progress {
   height:9px;background:#e5e7eb;
   border-radius:20px;margin-top:18px;overflow:hidden
@@ -77,6 +100,8 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 }
 .available {background:#dcfce7;color:#166534}
 .sold {background:#fee2e2;color:#b42318}
+.paid {background:#ffedd5;color:#c2410c}
+.reserved {background:#dbeafe;color:#1d4ed8}
 .chip:hover {border-color:#64748b;transform:translateY(-1px)}
 .legend {
   display:flex;gap:16px;flex-wrap:wrap;
@@ -94,14 +119,14 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   background:white;border-radius:16px;padding:22px
 }
 .dialog h2 {margin-top:0}
-.dialog input {width:100%;margin:7px 0}
+.dialog input, .dialog select {width:100%;margin:7px 0}
+.dialog label {display:block;margin-top:8px;font-size:14px}
 .actions {display:flex;gap:9px;margin-top:14px}
 .actions button {flex:1}
 .cancel {background:#eee;color:#333}
 .danger {background:#dc4444}
 #status {font-size:12px;color:#64748b;margin-top:15px}
 
-/* Ranking de vendedores: aparece debajo de toda la cuadrícula de boletos */
 .seller-ranking-section {
   margin-top: 35px;
   background: var(--card);
@@ -120,9 +145,17 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   padding: 14px;
   background: #f8fafc;
   border-radius: 10px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: border-color .15s, background .15s;
+}
+.seller-ranking-item:hover {
+  border-color: #cbd5e1;
+  background: #f1f5f9;
 }
 .seller-position { font-size: 19px; min-width: 30px; }
 .seller-info { flex: 1; min-width: 0; }
+.seller-name { font-size: 14px; font-weight: bold; }
 .seller-count { font-size: 12px; color: #64748b; margin-top: 4px; }
 .seller-total { font-weight: bold; color: var(--green); white-space: nowrap; }
 .seller-empty {
@@ -136,28 +169,14 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   .seller-ranking-section { padding: 15px; }
 }
 
+@media(max-width:900px) {
+  .stats {grid-template-columns:repeat(3,1fr)}
+}
 @media(max-width:650px) {
   .stats {grid-template-columns:repeat(2,1fr)}
   .stat strong {font-size:23px}
   .chips {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
   .chip {padding:13px 2px}
-}
-
-
-.seller-link {
-  background: none;
-  border: none;
-  color: #202938;
-  padding: 0;
-  font-size: 14px;
-  font-weight: bold;
-  cursor: pointer;
-  text-align: left;
-}
-
-.seller-link:hover {
-  color: #16a34a;
-  text-decoration: underline;
 }
 
 .seller-modal {
@@ -197,14 +216,19 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 }
 
 .seller-number {
-  background: #fee2e2;
-  color: #b42318;
+  border: none;
   border-radius: 8px;
   padding: 11px 3px;
   text-align: center;
   font-weight: bold;
   font-size: 14px;
+  cursor: pointer;
+  width: 100%;
 }
+.seller-number.sold { background: #fee2e2; color: #b42318; }
+.seller-number.paid { background: #ffedd5; color: #c2410c; }
+.seller-number.reserved { background: #dbeafe; color: #1d4ed8; }
+.seller-number:hover { opacity: .85; transform: translateY(-1px); }
 
 .seller-summary {
   background: #f0fdf4;
@@ -214,14 +238,32 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   color: #166534;
 }
 
-
+.login-modal .dialog { max-width: 360px; }
+.login-error {
+  color: var(--red);
+  font-size: 13px;
+  margin-top: 8px;
+  display: none;
+}
+.status-hint {
+  font-size: 12px;
+  color: #64748b;
+  margin-top: 4px;
+}
 </style>
 </head>
 <body>
 
 <header>
-  <h1>🎟️ Control de Rifa</h1>
-  <div class="sub">Números del 000 al 999 · $100 MXN por boleto</div>
+  <div class="header-top">
+    <div>
+      <h1>🎟️ Rifa 06 de Enero 2027</h1>
+      <div class="sub">Números del 000 al 999 · $100 MXN por boleto</div>
+    </div>
+    <div class="auth-box" id="authBox">
+      <button class="login-btn" id="loginOpenBtn" onclick="openLoginModal()">Iniciar sesión</button>
+    </div>
+  </div>
 </header>
 
 <main>
@@ -232,7 +274,7 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     </div>
     <div class="stat">
       <strong class="red" id="sold">0</strong>
-      <span>Vendidos</span>
+      <span>Vendidos / apartados</span>
     </div>
     <div class="stat">
       <strong id="progressText">0%</strong>
@@ -240,7 +282,11 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     </div>
     <div class="stat">
       <strong class="green" id="amount">$0</strong>
-      <span>Monto vendido</span>
+      <span>Monto estimado</span>
+    </div>
+    <div class="stat">
+      <strong class="green" id="realAmount">$0</strong>
+      <span>Monto vendido real</span>
     </div>
   </section>
 
@@ -250,20 +296,23 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     <input id="search" placeholder="Buscar número..." maxlength="3">
     <select id="filter">
       <option value="all">Todos</option>
-      <option value="available">Disponibles</option>
-      <option value="sold">Vendidos</option>
+      <option value="libre">Disponibles</option>
+      <option value="vendido">Vendidos</option>
+      <option value="pagado">Pagados</option>
+      <option value="apartado">Apartados</option>
     </select>
   </div>
 
   <div class="legend">
     <span><i class="dot" style="background:#16a34a"></i>Disponible</span>
     <span><i class="dot" style="background:#dc4444"></i>Vendido</span>
+    <span><i class="dot" style="background:#ea580c"></i>Pagado</span>
+    <span><i class="dot" style="background:#2563eb"></i>Apartado</span>
   </div>
 
   <div id="chips" class="chips"></div>
   <p id="status">Conectando...</p>
 
-  <!-- El ranking queda debajo de todos los números de boletos -->
   <section class="seller-ranking-section">
     <h2>🏆 Ranking de vendedores</h2>
     <p class="sub">Personas que más boletos han vendido</p>
@@ -279,8 +328,17 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     <label>Nombre del comprador</label>
     <input id="buyer" placeholder="Nombre del comprador">
 
+    <label>Teléfono (opcional)</label>
+    <input id="phone" type="tel" placeholder="Teléfono del comprador" inputmode="tel">
+
     <label>Nombre del vendedor</label>
     <input id="seller" placeholder="Nombre del vendedor">
+
+    <div id="statusField" style="display:none">
+      <label>Estatus</label>
+      <select id="ticketStatus"></select>
+      <p class="status-hint" id="statusHint"></p>
+    </div>
 
     <div class="actions">
       <button class="cancel" onclick="closeModal()">Cerrar</button>
@@ -292,7 +350,6 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   </div>
 </div>
 
-<!-- Modal con el detalle de boletos vendidos por vendedor -->
 <div class="seller-modal" id="sellerModal">
   <div class="seller-dialog">
     <h2 id="sellerModalTitle">Boletos vendidos</h2>
@@ -304,10 +361,39 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   </div>
 </div>
 
+<div class="modal login-modal" id="loginModal">
+  <div class="dialog">
+    <h2>Iniciar sesión</h2>
+    <label>Usuario</label>
+    <input id="loginUser" placeholder="Usuario" autocomplete="username">
+    <label>Contraseña</label>
+    <input id="loginPass" type="password" placeholder="Contraseña" autocomplete="current-password">
+    <p class="login-error" id="loginError">Usuario o contraseña incorrectos</p>
+    <div class="actions">
+      <button class="cancel" onclick="closeLoginModal()">Cerrar</button>
+      <button onclick="submitLogin()">Entrar</button>
+    </div>
+  </div>
+</div>
+
 <script>
 const SUPABASE_URL = "https://mrrywgponjboqjsbumls.supabase.co";
 const SUPABASE_KEY = "sb_publishable_t3TRTPWUqxaQUxLbfsEdqw_DCey1USF";
 const PRICE = 100;
+const AUTH_KEY = "rifa_auth_user";
+
+const USERS = {
+  JESUS: "CAIFANES",
+  JUDITH: "ELISA",
+  MANUEL: "root"
+};
+
+const STATUS_LABELS = {
+  libre: "Disponible",
+  vendido: "Vendido",
+  pagado: "Pagado",
+  apartado: "Apartado"
+};
 
 const db = window.supabase.createClient(
   SUPABASE_URL, SUPABASE_KEY
@@ -316,8 +402,80 @@ const db = window.supabase.createClient(
 let tickets = [];
 let selected = null;
 let busy = false;
+let currentUser = localStorage.getItem(AUTH_KEY) || null;
 
 const money = n => "$" + n.toLocaleString("es-MX");
+
+function isLoggedIn() {
+  return Boolean(currentUser && USERS[currentUser]);
+}
+
+function getEstatus(ticket) {
+  if (ticket.estatus) return ticket.estatus;
+  return ticket.vendido ? "vendido" : "libre";
+}
+
+function isOccupied(ticket) {
+  return getEstatus(ticket) !== "libre";
+}
+
+function chipClass(estatus) {
+  if (estatus === "pagado") return "paid";
+  if (estatus === "apartado") return "reserved";
+  if (estatus === "vendido") return "sold";
+  return "available";
+}
+
+function renderAuth() {
+  const box = document.getElementById("authBox");
+  if (isLoggedIn()) {
+    box.innerHTML = `
+      <span class="welcome">Bienvenido, ${escapeSellerHTML(currentUser)}</span>
+      <button class="logout-btn" onclick="logout()">Cerrar sesión</button>
+    `;
+  } else {
+    box.innerHTML = `
+      <button class="login-btn" id="loginOpenBtn" onclick="openLoginModal()">Iniciar sesión</button>
+    `;
+  }
+}
+
+function openLoginModal() {
+  document.getElementById("loginUser").value = "";
+  document.getElementById("loginPass").value = "";
+  document.getElementById("loginError").style.display = "none";
+  document.getElementById("loginModal").classList.add("open");
+  setTimeout(() => document.getElementById("loginUser").focus(), 50);
+}
+
+function closeLoginModal() {
+  document.getElementById("loginModal").classList.remove("open");
+}
+
+function submitLogin() {
+  const user = document.getElementById("loginUser").value.trim().toUpperCase();
+  const pass = document.getElementById("loginPass").value;
+  const errorEl = document.getElementById("loginError");
+
+  if (USERS[user] && USERS[user] === pass) {
+    currentUser = user;
+    localStorage.setItem(AUTH_KEY, user);
+    errorEl.style.display = "none";
+    closeLoginModal();
+    renderAuth();
+    if (selected !== null) openModal(selected);
+    return;
+  }
+
+  errorEl.style.display = "block";
+}
+
+function logout() {
+  currentUser = null;
+  localStorage.removeItem(AUTH_KEY);
+  renderAuth();
+  if (selected !== null) openModal(selected);
+}
 
 async function loadTickets() {
   const {data,error} = await db.from("boletos")
@@ -336,42 +494,41 @@ async function loadTickets() {
 }
 
 function render() {
-  const sold = tickets.filter(t=>t.vendido).length;
-  const available = 1000-sold;
-  const percent = sold/10;
+  const occupied = tickets.filter(isOccupied).length;
+  const paid = tickets.filter(t => getEstatus(t) === "pagado").length;
+  const available = 1000 - occupied;
+  const percent = occupied / 10;
 
-  document.getElementById("available").textContent=available;
-  document.getElementById("sold").textContent=sold;
-  document.getElementById("progressText").textContent=percent+"%";
-  document.getElementById("amount").textContent=money(sold*PRICE);
-  document.getElementById("progressBar").style.width=percent+"%";
+  document.getElementById("available").textContent = available;
+  document.getElementById("sold").textContent = occupied;
+  document.getElementById("progressText").textContent = percent + "%";
+  document.getElementById("amount").textContent = money(occupied * PRICE);
+  document.getElementById("realAmount").textContent = money(paid * PRICE);
+  document.getElementById("progressBar").style.width = percent + "%";
 
   const search = document.getElementById("search").value.trim();
   const filter = document.getElementById("filter").value;
 
-  const filtered=tickets.filter(t=>{
-    const matchNumber=String(t.numero).padStart(3,"0")
-      .includes(search);
-    const matchFilter=filter==="all" ||
-      (filter==="sold" && t.vendido) ||
-      (filter==="available" && !t.vendido);
+  const filtered = tickets.filter(t => {
+    const estatus = getEstatus(t);
+    const matchNumber = String(t.numero).padStart(3, "0").includes(search);
+    const matchFilter = filter === "all" || estatus === filter;
     return matchNumber && matchFilter;
   });
 
-  document.getElementById("chips").innerHTML=filtered.map(t=>`
-    <button class="chip ${t.vendido?'sold':'available'}"
-      data-number="${t.numero}">
-      ${String(t.numero).padStart(3,"0")}
-    </button>
-  `).join("");
+  document.getElementById("chips").innerHTML = filtered.map(t => {
+    const estatus = getEstatus(t);
+    return `
+      <button class="chip ${chipClass(estatus)}"
+        data-number="${t.numero}">
+        ${String(t.numero).padStart(3, "0")}
+      </button>
+    `;
+  }).join("");
 
-  // Se recalcula cada vez que se actualizan los boletos.
   renderSellerRanking();
 }
 
-// ========================================
-// RANKING Y DETALLE DE VENDEDORES
-// ========================================
 let sellerRanking = [];
 
 function escapeSellerHTML(value) {
@@ -387,7 +544,7 @@ function escapeSellerHTML(value) {
 function renderSellerRanking() {
   const sellers = new Map();
 
-  tickets.filter(t => t.vendido && t.vendedor && t.vendedor.trim())
+  tickets.filter(t => isOccupied(t) && t.vendedor && t.vendedor.trim())
     .forEach(ticket => {
       const name = ticket.vendedor.trim();
       const key = name.toLocaleLowerCase("es");
@@ -422,16 +579,14 @@ function renderSellerRanking() {
   container.innerHTML = `
     <div class="seller-ranking-list">
       ${sellerRanking.map((seller, index) => `
-        <div class="seller-ranking-item">
+        <div class="seller-ranking-item" data-seller-index="${index}" role="button" tabindex="0">
           <span class="seller-position">
             ${index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : (index + 1) + "."}
           </span>
           <div class="seller-info">
-            <button class="seller-link" data-seller-index="${index}">
-              ${escapeSellerHTML(seller.name)}
-            </button>
+            <div class="seller-name">${escapeSellerHTML(seller.name)}</div>
             <div class="seller-count">
-              ${seller.tickets.length} ${seller.tickets.length === 1 ? "boleto vendido" : "boletos vendidos"}
+              ${seller.tickets.length} ${seller.tickets.length === 1 ? "boleto" : "boletos"}
             </div>
           </div>
           <div class="seller-total">${money(seller.tickets.length * PRICE)}</div>
@@ -445,14 +600,21 @@ function openSellerModal(index) {
   const seller = sellerRanking[index];
   if (!seller) return;
 
+  const paidCount = seller.tickets.filter(t => getEstatus(t) === "pagado").length;
+
   document.getElementById("sellerModalTitle").textContent = seller.name;
   document.getElementById("sellerSummary").textContent =
-    `${seller.tickets.length} boletos vendidos · ${money(seller.tickets.length * PRICE)} recaudados`;
+    `${seller.tickets.length} boletos · ${money(seller.tickets.length * PRICE)} estimados · ${money(paidCount * PRICE)} reales (pagados)`;
 
   document.getElementById("sellerNumbers").innerHTML = seller.tickets
-    .map(ticket => `
-      <div class="seller-number">${String(ticket.numero).padStart(3, "0")}</div>
-    `).join("");
+    .map(ticket => {
+      const estatus = getEstatus(ticket);
+      return `
+        <button class="seller-number ${chipClass(estatus)}" data-number="${ticket.numero}">
+          ${String(ticket.numero).padStart(3, "0")}
+        </button>
+      `;
+    }).join("");
 
   document.getElementById("sellerModal").classList.add("open");
 }
@@ -461,83 +623,169 @@ function closeSellerModal() {
   document.getElementById("sellerModal").classList.remove("open");
 }
 
+function fillStatusSelect(currentStatus) {
+  const field = document.getElementById("statusField");
+  const select = document.getElementById("ticketStatus");
+  const hint = document.getElementById("statusHint");
+  const logged = isLoggedIn();
+
+  if (!logged) {
+    field.style.display = "none";
+    select.innerHTML = "";
+    select.value = "";
+    hint.textContent = "";
+    return;
+  }
+
+  field.style.display = "block";
+
+  const options = [
+    { value: "libre", label: "Libre / Disponible" },
+    { value: "vendido", label: "Vendido" },
+    { value: "pagado", label: "Pagado" },
+    { value: "apartado", label: "Apartado" }
+  ];
+
+  select.innerHTML = options.map(opt =>
+    `<option value="${opt.value}">${opt.label}</option>`
+  ).join("");
+
+  select.value = options.some(o => o.value === currentStatus)
+    ? currentStatus
+    : "vendido";
+  select.disabled = false;
+  hint.textContent = "Puedes marcar Pagado o Apartado.";
+}
+
 document.getElementById("sellerRanking").addEventListener("click", event => {
-  const button = event.target.closest("[data-seller-index]");
-  if (button) openSellerModal(Number(button.dataset.sellerIndex));
+  const card = event.target.closest("[data-seller-index]");
+  if (card) openSellerModal(Number(card.dataset.sellerIndex));
+});
+
+document.getElementById("sellerRanking").addEventListener("keydown", event => {
+  if (event.key !== "Enter" && event.key !== " ") return;
+  const card = event.target.closest("[data-seller-index]");
+  if (!card) return;
+  event.preventDefault();
+  openSellerModal(Number(card.dataset.sellerIndex));
 });
 
 document.getElementById("sellerModal").addEventListener("click", event => {
-  if (event.target.id === "sellerModal") closeSellerModal();
+  if (event.target.id === "sellerModal") {
+    closeSellerModal();
+    return;
+  }
+  const numberBtn = event.target.closest("[data-number]");
+  if (numberBtn) {
+    closeSellerModal();
+    openModal(Number(numberBtn.dataset.number));
+  }
 });
 
-document.getElementById("chips").addEventListener("click",e=>{
-  const chip=e.target.closest("[data-number]");
-  if(chip) openModal(Number(chip.dataset.number));
+document.getElementById("chips").addEventListener("click", e => {
+  const chip = e.target.closest("[data-number]");
+  if (chip) openModal(Number(chip.dataset.number));
 });
 
-document.getElementById("search").addEventListener("input",render);
-document.getElementById("filter").addEventListener("change",render);
+document.getElementById("search").addEventListener("input", render);
+document.getElementById("filter").addEventListener("change", render);
+
+document.getElementById("loginPass").addEventListener("keydown", e => {
+  if (e.key === "Enter") submitLogin();
+});
+document.getElementById("loginUser").addEventListener("keydown", e => {
+  if (e.key === "Enter") submitLogin();
+});
+
+document.getElementById("loginModal").addEventListener("click", e => {
+  if (e.target.id === "loginModal") closeLoginModal();
+});
 
 function openModal(number) {
-  selected=number;
-  const t=tickets.find(x=>x.numero===number);
-  if(!t)return;
+  selected = number;
+  const t = tickets.find(x => x.numero === number);
+  if (!t) return;
 
-  document.getElementById("modalTitle").textContent=
-    "Boleto "+String(number).padStart(3,"0");
-  document.getElementById("modalStatus").textContent=
-    t.vendido?"Actualmente vendido":"Disponible";
-  document.getElementById("buyer").value=t.comprador||"";
-  document.getElementById("seller").value=t.vendedor||"";
-  document.getElementById("releaseBtn").style.display=
-    t.vendido?"block":"none";
-  document.getElementById("saveBtn").textContent=
-    t.vendido?"Actualizar venta":"Guardar venta";
+  const estatus = getEstatus(t);
+
+  document.getElementById("modalTitle").textContent =
+    "Boleto " + String(number).padStart(3, "0");
+  document.getElementById("modalStatus").textContent =
+    "Actualmente: " + (STATUS_LABELS[estatus] || estatus);
+  document.getElementById("buyer").value = t.comprador || "";
+  document.getElementById("phone").value = t.telefono || "";
+  document.getElementById("seller").value = t.vendedor || "";
+  fillStatusSelect(estatus === "libre" ? "vendido" : estatus);
+
+  document.getElementById("releaseBtn").style.display =
+    estatus !== "libre" ? "block" : "none";
+  document.getElementById("saveBtn").textContent =
+    estatus !== "libre" ? "Actualizar boleto" : "Guardar venta";
 
   document.getElementById("modal").classList.add("open");
 }
 
 function closeModal() {
   document.getElementById("modal").classList.remove("open");
-  selected=null;
+  selected = null;
 }
 
 async function saveSale() {
-  if(selected===null || busy)return;
+  if (selected === null || busy) return;
 
-  const buyer=document.getElementById("buyer").value.trim();
-  const seller=document.getElementById("seller").value.trim();
+  const buyer = document.getElementById("buyer").value.trim();
+  const phone = document.getElementById("phone").value.trim();
+  const seller = document.getElementById("seller").value.trim();
+  const current = tickets.find(x => x.numero === selected);
+  const wasLibre = current ? getEstatus(current) === "libre" : true;
 
-  if(!buyer || !seller) {
+  // Sin sesión: solo vende (o actualiza datos) como "vendido"; no cambia a pagado/apartado/libre desde el select
+  let estatus = isLoggedIn()
+    ? document.getElementById("ticketStatus").value
+    : (wasLibre ? "vendido" : getEstatus(current));
+
+  if (!isLoggedIn() && (estatus === "pagado" || estatus === "apartado")) {
+    alert("Solo usuarios con sesión pueden marcar Pagado o Apartado.");
+    return;
+  }
+
+  if (estatus !== "libre" && (!buyer || !seller)) {
     alert("Escribe el nombre del comprador y vendedor.");
     return;
   }
 
-  busy=true;
-  const btn=document.getElementById("saveBtn");
-  btn.disabled=true;
+  const payload = {
+    comprador: estatus === "libre" ? null : buyer,
+    telefono: estatus === "libre" ? null : (phone || null),
+    vendedor: estatus === "libre" ? null : seller,
+    estatus,
+    vendido: estatus !== "libre",
+    actualizado_en: new Date().toISOString()
+  };
 
-  const {data,error}=await db.from("boletos")
-    .update({
-      comprador:buyer,
-      vendedor:seller,
-      vendido:true,
-      actualizado_en:new Date().toISOString()
-    })
-    .eq("numero",selected)
-    .eq("vendido",false)
-    .select();
+  busy = true;
+  const btn = document.getElementById("saveBtn");
+  btn.disabled = true;
 
-  busy=false;
-  btn.disabled=false;
+  let query = db.from("boletos").update(payload).eq("numero", selected);
+  // Evita carrera al tomar un boleto libre
+  if (wasLibre && estatus !== "libre") {
+    query = query.eq("vendido", false);
+  }
 
-  if(error) {
-    alert("No se pudo guardar: "+error.message);
+  const { data, error } = await query.select();
+
+  busy = false;
+  btn.disabled = false;
+
+  if (error) {
+    alert("No se pudo guardar: " + error.message +
+      "\n\nSi falta la columna telefono/estatus, ejecuta el SQL de migración en Supabase.");
     return;
   }
 
-  if(!data || data.length===0) {
-    alert("Este boleto ya fue vendido por otra persona. Actualizando...");
+  if (!data || data.length === 0) {
+    alert("Este boleto ya fue tomado por otra persona. Actualizando...");
     await loadTickets();
     closeModal();
     return;
@@ -548,24 +796,26 @@ async function saveSale() {
 }
 
 async function releaseSale() {
-  if(selected===null || busy)return;
-  if(!confirm("¿Seguro que deseas liberar este boleto?"))return;
+  if (selected === null || busy) return;
+  if (!confirm("¿Seguro que deseas liberar este boleto?")) return;
 
-  busy=true;
-  const {data,error}=await db.from("boletos")
+  busy = true;
+  const { data, error } = await db.from("boletos")
     .update({
-      comprador:null,
-      vendedor:null,
-      vendido:false,
-      actualizado_en:new Date().toISOString()
+      comprador: null,
+      telefono: null,
+      vendedor: null,
+      estatus: "libre",
+      vendido: false,
+      actualizado_en: new Date().toISOString()
     })
-    .eq("numero",selected)
-    .eq("vendido",true)
+    .eq("numero", selected)
+    .eq("vendido", true)
     .select();
 
-  busy=false;
+  busy = false;
 
-  if(error || !data || !data.length) {
+  if (error || !data || !data.length) {
     alert("No se pudo liberar el boleto. Actualiza la página.");
     return;
   }
@@ -575,11 +825,12 @@ async function releaseSale() {
 }
 
 db.channel("cambios-boletos")
-  .on("postgres_changes",{
-    event:"*",schema:"public",table:"boletos"
-  },loadTickets)
+  .on("postgres_changes", {
+    event: "*", schema: "public", table: "boletos"
+  }, loadTickets)
   .subscribe();
 
+renderAuth();
 loadTickets();
 </script>
 </body>
