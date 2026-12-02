@@ -1,0 +1,353 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control de Rifa</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root {
+  --green:#16a34a;
+  --red:#dc4444;
+  --bg:#f5f6f8;
+  --card:#fff;
+  --text:#202938;
+}
+* {box-sizing:border-box}
+body {
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Arial,sans-serif;
+}
+header {
+  max-width:1100px;
+  margin:auto;
+  padding:24px 18px 12px;
+}
+h1 {margin:0;font-size:26px}
+.sub {color:#77808e;font-size:13px;margin-top:6px}
+main {max-width:1100px;margin:auto;padding:12px 18px 40px}
+.stats {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:12px;
+}
+.stat {
+  background:var(--card);
+  padding:18px;
+  border-radius:13px;
+  box-shadow:0 2px 8px #00000008;
+}
+.stat strong {display:block;font-size:27px;margin-bottom:6px}
+.stat span {font-size:13px;color:#77808e}
+.green {color:var(--green)}
+.red {color:var(--red)}
+.progress {
+  height:9px;background:#e5e7eb;
+  border-radius:20px;margin-top:18px;overflow:hidden
+}
+.progress div {height:100%;background:var(--green);width:0}
+.toolbar {
+  display:flex;gap:10px;flex-wrap:wrap;
+  margin:25px 0 15px
+}
+input,select,button {
+  padding:12px;border:1px solid #ddd;
+  border-radius:9px;font-size:14px
+}
+input,select {background:white;min-width:0}
+button {cursor:pointer;background:#202938;color:white;border:0}
+.toolbar input {flex:1;min-width:150px}
+.chips {
+  display:grid;
+  grid-template-columns:repeat(10,minmax(0,1fr));
+  gap:7px;
+}
+.chip {
+  padding:12px 2px;
+  border-radius:8px;
+  text-align:center;
+  font-weight:bold;
+  font-size:13px;
+  cursor:pointer;
+  border:1px solid transparent;
+}
+.available {background:#dcfce7;color:#166534}
+.sold {background:#fee2e2;color:#b42318}
+.chip:hover {border-color:#64748b;transform:translateY(-1px)}
+.legend {
+  display:flex;gap:16px;flex-wrap:wrap;
+  margin:16px 0;font-size:13px;color:#64748b
+}
+.dot {display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.modal {
+  display:none;position:fixed;inset:0;
+  background:#0008;z-index:5;
+  align-items:center;justify-content:center;padding:15px
+}
+.modal.open {display:flex}
+.dialog {
+  width:100%;max-width:420px;
+  background:white;border-radius:16px;padding:22px
+}
+.dialog h2 {margin-top:0}
+.dialog input {width:100%;margin:7px 0}
+.actions {display:flex;gap:9px;margin-top:14px}
+.actions button {flex:1}
+.cancel {background:#eee;color:#333}
+.danger {background:#dc4444}
+#status {font-size:12px;color:#64748b;margin-top:15px}
+@media(max-width:650px) {
+  .stats {grid-template-columns:repeat(2,1fr)}
+  .stat strong {font-size:23px}
+  .chips {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .chip {padding:13px 2px}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎟️ Control de Rifa</h1>
+  <div class="sub">Números del 000 al 999 · $100 MXN por boleto</div>
+</header>
+
+<main>
+  <section class="stats">
+    <div class="stat">
+      <strong class="green" id="available">1000</strong>
+      <span>Disponibles</span>
+    </div>
+    <div class="stat">
+      <strong class="red" id="sold">0</strong>
+      <span>Vendidos</span>
+    </div>
+    <div class="stat">
+      <strong id="progressText">0%</strong>
+      <span>Avance</span>
+    </div>
+    <div class="stat">
+      <strong class="green" id="amount">$0</strong>
+      <span>Monto vendido</span>
+    </div>
+  </section>
+
+  <div class="progress"><div id="progressBar"></div></div>
+
+  <div class="toolbar">
+    <input id="search" placeholder="Buscar número..." maxlength="3">
+    <select id="filter">
+      <option value="all">Todos</option>
+      <option value="available">Disponibles</option>
+      <option value="sold">Vendidos</option>
+    </select>
+  </div>
+
+  <div class="legend">
+    <span><i class="dot" style="background:#16a34a"></i>Disponible</span>
+    <span><i class="dot" style="background:#dc4444"></i>Vendido</span>
+  </div>
+
+  <div id="chips" class="chips"></div>
+  <p id="status">Conectando...</p>
+</main>
+
+<div class="modal" id="modal">
+  <div class="dialog">
+    <h2 id="modalTitle">Boleto 000</h2>
+    <p id="modalStatus" class="sub"></p>
+
+    <label>Nombre del comprador</label>
+    <input id="buyer" placeholder="Nombre del comprador">
+
+    <label>Nombre del vendedor</label>
+    <input id="seller" placeholder="Nombre del vendedor">
+
+    <div class="actions">
+      <button class="cancel" onclick="closeModal()">Cerrar</button>
+      <button id="saveBtn" onclick="saveSale()">Guardar venta</button>
+    </div>
+    <button id="releaseBtn" class="danger"
+      style="width:100%;margin-top:10px;display:none"
+      onclick="releaseSale()">Cancelar venta y liberar boleto</button>
+  </div>
+</div>
+
+<script>
+const SUPABASE_URL = "https://mrrywgponjboqjsbumls.supabase.co";
+const SUPABASE_KEY = "sb_publishable_t3TRTPWUqxaQUxLbfsEdqw_DCey1USF";
+const PRICE = 100;
+
+const db = window.supabase.createClient(
+  SUPABASE_URL, SUPABASE_KEY
+);
+
+let tickets = [];
+let selected = null;
+let busy = false;
+
+const money = n => "$" + n.toLocaleString("es-MX");
+
+async function loadTickets() {
+  const {data,error} = await db.from("boletos")
+    .select("*").order("numero");
+
+  if(error) {
+    document.getElementById("status").textContent =
+      "Error de conexión: " + error.message;
+    return;
+  }
+
+  tickets = data || [];
+  render();
+  document.getElementById("status").textContent =
+    "Conectado · Sincronización activada";
+}
+
+function render() {
+  const sold = tickets.filter(t=>t.vendido).length;
+  const available = 1000-sold;
+  const percent = sold/10;
+
+  document.getElementById("available").textContent=available;
+  document.getElementById("sold").textContent=sold;
+  document.getElementById("progressText").textContent=percent+"%";
+  document.getElementById("amount").textContent=money(sold*PRICE);
+  document.getElementById("progressBar").style.width=percent+"%";
+
+  const search = document.getElementById("search").value.trim();
+  const filter = document.getElementById("filter").value;
+
+  const filtered=tickets.filter(t=>{
+    const matchNumber=String(t.numero).padStart(3,"0")
+      .includes(search);
+    const matchFilter=filter==="all" ||
+      (filter==="sold" && t.vendido) ||
+      (filter==="available" && !t.vendido);
+    return matchNumber && matchFilter;
+  });
+
+  document.getElementById("chips").innerHTML=filtered.map(t=>`
+    <button class="chip ${t.vendido?'sold':'available'}"
+      data-number="${t.numero}">
+      ${String(t.numero).padStart(3,"0")}
+    </button>
+  `).join("");
+}
+
+document.getElementById("chips").addEventListener("click",e=>{
+  const chip=e.target.closest("[data-number]");
+  if(chip) openModal(Number(chip.dataset.number));
+});
+
+document.getElementById("search").addEventListener("input",render);
+document.getElementById("filter").addEventListener("change",render);
+
+function openModal(number) {
+  selected=number;
+  const t=tickets.find(x=>x.numero===number);
+  if(!t)return;
+
+  document.getElementById("modalTitle").textContent=
+    "Boleto "+String(number).padStart(3,"0");
+  document.getElementById("modalStatus").textContent=
+    t.vendido?"Actualmente vendido":"Disponible";
+  document.getElementById("buyer").value=t.comprador||"";
+  document.getElementById("seller").value=t.vendedor||"";
+  document.getElementById("releaseBtn").style.display=
+    t.vendido?"block":"none";
+  document.getElementById("saveBtn").textContent=
+    t.vendido?"Actualizar venta":"Guardar venta";
+
+  document.getElementById("modal").classList.add("open");
+}
+
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+  selected=null;
+}
+
+async function saveSale() {
+  if(selected===null || busy)return;
+
+  const buyer=document.getElementById("buyer").value.trim();
+  const seller=document.getElementById("seller").value.trim();
+
+  if(!buyer || !seller) {
+    alert("Escribe el nombre del comprador y vendedor.");
+    return;
+  }
+
+  busy=true;
+  const btn=document.getElementById("saveBtn");
+  btn.disabled=true;
+
+  const {data,error}=await db.from("boletos")
+    .update({
+      comprador:buyer,
+      vendedor:seller,
+      vendido:true,
+      actualizado_en:new Date().toISOString()
+    })
+    .eq("numero",selected)
+    .eq("vendido",false)
+    .select();
+
+  busy=false;
+  btn.disabled=false;
+
+  if(error) {
+    alert("No se pudo guardar: "+error.message);
+    return;
+  }
+
+  if(!data || data.length===0) {
+    alert("Este boleto ya fue vendido por otra persona. Actualizando...");
+    await loadTickets();
+    closeModal();
+    return;
+  }
+
+  await loadTickets();
+  closeModal();
+}
+
+async function releaseSale() {
+  if(selected===null || busy)return;
+  if(!confirm("¿Seguro que deseas liberar este boleto?"))return;
+
+  busy=true;
+  const {data,error}=await db.from("boletos")
+    .update({
+      comprador:null,
+      vendedor:null,
+      vendido:false,
+      actualizado_en:new Date().toISOString()
+    })
+    .eq("numero",selected)
+    .eq("vendido",true)
+    .select();
+
+  busy=false;
+
+  if(error || !data || !data.length) {
+    alert("No se pudo liberar el boleto. Actualiza la página.");
+    return;
+  }
+
+  await loadTickets();
+  closeModal();
+}
+
+db.channel("cambios-boletos")
+  .on("postgres_changes",{
+    event:"*",schema:"public",table:"boletos"
+  },loadTickets)
+  .subscribe();
+
+loadTickets();
+</script>
+</body>
+</html>
