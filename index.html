@@ -70,7 +70,7 @@ main {max-width:1100px;margin:auto;padding:12px 18px 40px}
 .blue {color:var(--blue)}
 .progress {
   height:9px;background:#e5e7eb;
-  border-radius:20px;margin-top:18px;overflow:hidden
+  border-radius:20px;margin-top:28px;overflow:hidden
 }
 .progress div {height:100%;background:var(--green);width:0}
 .toolbar {
@@ -110,7 +110,7 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 .dot {display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 .modal {
   display:none;position:fixed;inset:0;
-  background:#0008;z-index:5;
+  background:#0008;z-index:15;
   align-items:center;justify-content:center;padding:15px
 }
 .modal.open {display:flex}
@@ -281,12 +281,12 @@ button {cursor:pointer;background:#202938;color:white;border:0}
       <span>Avance</span>
     </div>
     <div class="stat">
-      <strong class="green" id="amount">$0</strong>
-      <span>Monto estimado</span>
-    </div>
-    <div class="stat">
       <strong class="green" id="realAmount">$0</strong>
       <span>Monto vendido real</span>
+    </div>
+    <div class="stat">
+      <strong class="blue" id="amount">$0</strong>
+      <span>Monto estimado</span>
     </div>
   </section>
 
@@ -502,8 +502,8 @@ function render() {
   document.getElementById("available").textContent = available;
   document.getElementById("sold").textContent = occupied;
   document.getElementById("progressText").textContent = percent + "%";
-  document.getElementById("amount").textContent = money(occupied * PRICE);
   document.getElementById("realAmount").textContent = money(paid * PRICE);
+  document.getElementById("amount").textContent = money(occupied * PRICE);
   document.getElementById("progressBar").style.width = percent + "%";
 
   const search = document.getElementById("search").value.trim();
@@ -527,9 +527,11 @@ function render() {
   }).join("");
 
   renderSellerRanking();
+  refreshOpenSellerModal();
 }
 
 let sellerRanking = [];
+let openSellerKey = null;
 
 function escapeSellerHTML(value) {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -600,6 +602,7 @@ function openSellerModal(index) {
   const seller = sellerRanking[index];
   if (!seller) return;
 
+  openSellerKey = seller.name.toLocaleLowerCase("es");
   const paidCount = seller.tickets.filter(t => getEstatus(t) === "pagado").length;
 
   document.getElementById("sellerModalTitle").textContent = seller.name;
@@ -619,7 +622,24 @@ function openSellerModal(index) {
   document.getElementById("sellerModal").classList.add("open");
 }
 
+function refreshOpenSellerModal() {
+  if (openSellerKey === null) return;
+  if (!document.getElementById("sellerModal").classList.contains("open")) return;
+
+  const nextIndex = sellerRanking.findIndex(
+    s => s.name.toLocaleLowerCase("es") === openSellerKey
+  );
+
+  if (nextIndex === -1) {
+    closeSellerModal();
+    return;
+  }
+
+  openSellerModal(nextIndex);
+}
+
 function closeSellerModal() {
+  openSellerKey = null;
   document.getElementById("sellerModal").classList.remove("open");
 }
 
@@ -677,7 +697,7 @@ document.getElementById("sellerModal").addEventListener("click", event => {
   }
   const numberBtn = event.target.closest("[data-number]");
   if (numberBtn) {
-    closeSellerModal();
+    // Mantener el modal del ranking abierto debajo
     openModal(Number(numberBtn.dataset.number));
   }
 });
