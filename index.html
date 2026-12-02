@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control de Rifa</title>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
 <style>
 :root {
   --green:#16a34a;
@@ -99,12 +100,121 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 .cancel {background:#eee;color:#333}
 .danger {background:#dc4444}
 #status {font-size:12px;color:#64748b;margin-top:15px}
+
+/* Ranking de vendedores: aparece debajo de toda la cuadrícula de boletos */
+.seller-ranking-section {
+  margin-top: 35px;
+  background: var(--card);
+  padding: 20px;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px #00000008;
+}
+.seller-ranking-section h2 { margin: 0; font-size: 21px; }
+.seller-ranking-section .sub { margin-bottom: 20px; }
+.seller-ranking-list { display: flex; flex-direction: column; gap: 10px; }
+.seller-ranking-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+.seller-position { font-size: 19px; min-width: 30px; }
+.seller-info { flex: 1; min-width: 0; }
+.seller-count { font-size: 12px; color: #64748b; margin-top: 4px; }
+.seller-total { font-weight: bold; color: var(--green); white-space: nowrap; }
+.seller-empty {
+  text-align: center;
+  padding: 25px;
+  color: #64748b;
+  background: #f8fafc;
+  border-radius: 10px;
+}
+@media(max-width:650px) {
+  .seller-ranking-section { padding: 15px; }
+}
+
 @media(max-width:650px) {
   .stats {grid-template-columns:repeat(2,1fr)}
   .stat strong {font-size:23px}
   .chips {grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
   .chip {padding:13px 2px}
 }
+
+
+.seller-link {
+  background: none;
+  border: none;
+  color: #202938;
+  padding: 0;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  text-align: left;
+}
+
+.seller-link:hover {
+  color: #16a34a;
+  text-decoration: underline;
+}
+
+.seller-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: #0008;
+  padding: 15px;
+  align-items: center;
+  justify-content: center;
+}
+
+.seller-modal.open {
+  display: flex;
+}
+
+.seller-dialog {
+  background: white;
+  border-radius: 16px;
+  padding: 22px;
+  width: 100%;
+  max-width: 480px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.seller-dialog h2 {
+  margin-top: 0;
+}
+
+.seller-numbers {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin: 18px 0;
+}
+
+.seller-number {
+  background: #fee2e2;
+  color: #b42318;
+  border-radius: 8px;
+  padding: 11px 3px;
+  text-align: center;
+  font-weight: bold;
+  font-size: 14px;
+}
+
+.seller-summary {
+  background: #f0fdf4;
+  padding: 14px;
+  border-radius: 10px;
+  margin: 15px 0;
+  color: #166534;
+}
+
+
 </style>
 </head>
 <body>
@@ -152,6 +262,13 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 
   <div id="chips" class="chips"></div>
   <p id="status">Conectando...</p>
+
+  <!-- El ranking queda debajo de todos los números de boletos -->
+  <section class="seller-ranking-section">
+    <h2>🏆 Ranking de vendedores</h2>
+    <p class="sub">Personas que más boletos han vendido</p>
+    <div id="sellerRanking"></div>
+  </section>
 </main>
 
 <div class="modal" id="modal">
@@ -172,6 +289,18 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     <button id="releaseBtn" class="danger"
       style="width:100%;margin-top:10px;display:none"
       onclick="releaseSale()">Cancelar venta y liberar boleto</button>
+  </div>
+</div>
+
+<!-- Modal con el detalle de boletos vendidos por vendedor -->
+<div class="seller-modal" id="sellerModal">
+  <div class="seller-dialog">
+    <h2 id="sellerModalTitle">Boletos vendidos</h2>
+    <div class="seller-summary" id="sellerSummary"></div>
+    <div id="sellerNumbers" class="seller-numbers"></div>
+    <button onclick="closeSellerModal()" style="width:100%;margin-top:10px">
+      Cerrar
+    </button>
   </div>
 </div>
 
@@ -235,7 +364,111 @@ function render() {
       ${String(t.numero).padStart(3,"0")}
     </button>
   `).join("");
+
+  // Se recalcula cada vez que se actualizan los boletos.
+  renderSellerRanking();
 }
+
+// ========================================
+// RANKING Y DETALLE DE VENDEDORES
+// ========================================
+let sellerRanking = [];
+
+function escapeSellerHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
+}
+
+function renderSellerRanking() {
+  const sellers = new Map();
+
+  tickets.filter(t => t.vendido && t.vendedor && t.vendedor.trim())
+    .forEach(ticket => {
+      const name = ticket.vendedor.trim();
+      const key = name.toLocaleLowerCase("es");
+
+      if (!sellers.has(key)) {
+        sellers.set(key, { name, tickets: [] });
+      }
+      sellers.get(key).tickets.push(ticket);
+    });
+
+  sellerRanking = Array.from(sellers.values())
+    .map(seller => ({
+      ...seller,
+      tickets: seller.tickets.sort((a, b) => Number(a.numero) - Number(b.numero))
+    }))
+    .sort((a, b) => {
+      const difference = b.tickets.length - a.tickets.length;
+      return difference || a.name.localeCompare(b.name, "es");
+    });
+
+  const container = document.getElementById("sellerRanking");
+
+  if (!sellerRanking.length) {
+    container.innerHTML = `
+      <div class="seller-empty">
+        Todavía no hay ventas registradas por vendedor.
+      </div>
+    `;
+    return;
+  }
+
+  container.innerHTML = `
+    <div class="seller-ranking-list">
+      ${sellerRanking.map((seller, index) => `
+        <div class="seller-ranking-item">
+          <span class="seller-position">
+            ${index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : (index + 1) + "."}
+          </span>
+          <div class="seller-info">
+            <button class="seller-link" data-seller-index="${index}">
+              ${escapeSellerHTML(seller.name)}
+            </button>
+            <div class="seller-count">
+              ${seller.tickets.length} ${seller.tickets.length === 1 ? "boleto vendido" : "boletos vendidos"}
+            </div>
+          </div>
+          <div class="seller-total">${money(seller.tickets.length * PRICE)}</div>
+        </div>
+      `).join("")}
+    </div>
+  `;
+}
+
+function openSellerModal(index) {
+  const seller = sellerRanking[index];
+  if (!seller) return;
+
+  document.getElementById("sellerModalTitle").textContent = seller.name;
+  document.getElementById("sellerSummary").textContent =
+    `${seller.tickets.length} boletos vendidos · ${money(seller.tickets.length * PRICE)} recaudados`;
+
+  document.getElementById("sellerNumbers").innerHTML = seller.tickets
+    .map(ticket => `
+      <div class="seller-number">${String(ticket.numero).padStart(3, "0")}</div>
+    `).join("");
+
+  document.getElementById("sellerModal").classList.add("open");
+}
+
+function closeSellerModal() {
+  document.getElementById("sellerModal").classList.remove("open");
+}
+
+document.getElementById("sellerRanking").addEventListener("click", event => {
+  const button = event.target.closest("[data-seller-index]");
+  if (button) openSellerModal(Number(button.dataset.sellerIndex));
+});
+
+document.getElementById("sellerModal").addEventListener("click", event => {
+  if (event.target.id === "sellerModal") closeSellerModal();
+});
 
 document.getElementById("chips").addEventListener("click",e=>{
   const chip=e.target.closest("[data-number]");
