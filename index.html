@@ -238,6 +238,25 @@ button {cursor:pointer;background:#202938;color:white;border:0}
   color: #166534;
 }
 
+.copy-bar {
+  display:flex;gap:10px;flex-wrap:wrap;
+  margin-top:25px
+}
+.copy-bar button {flex:1;min-width:200px}
+.copy-btn {background:var(--green)}
+.copy-btn.alt {background:var(--blue)}
+.toast {
+  position:fixed;left:50%;bottom:24px;
+  transform:translateX(-50%) translateY(20px);
+  background:#202938;color:white;
+  padding:12px 18px;border-radius:10px;
+  font-size:14px;z-index:30;
+  opacity:0;pointer-events:none;
+  transition:opacity .2s, transform .2s;
+  max-width:90vw;text-align:center
+}
+.toast.show {opacity:1;transform:translateX(-50%) translateY(0)}
+
 .login-modal .dialog { max-width: 360px; }
 .login-error {
   color: var(--red);
@@ -292,6 +311,11 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 
   <div class="progress"><div id="progressBar"></div></div>
 
+  <div class="copy-bar">
+    <button class="copy-btn" onclick="copyAvailable()">📋 Copiar boletos disponibles</button>
+    <button class="copy-btn alt" onclick="copyAvailableAndReserved()">📋 Copiar disponibles y apartados</button>
+  </div>
+
   <div class="toolbar">
     <input id="search" placeholder="Buscar número..." maxlength="3">
     <select id="filter">
@@ -334,7 +358,7 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     <label>Nombre del vendedor</label>
     <input id="seller" placeholder="Nombre del vendedor">
 
-    <div id="statusField" style="display:none">
+    <div id="statusField">
       <label>Estatus</label>
       <select id="ticketStatus"></select>
       <p class="status-hint" id="statusHint"></p>
@@ -355,6 +379,9 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     <h2 id="sellerModalTitle">Boletos vendidos</h2>
     <div class="seller-summary" id="sellerSummary"></div>
     <div id="sellerNumbers" class="seller-numbers"></div>
+    <button class="copy-btn alt" id="sellerCopyBtn" onclick="copySellerTickets()" style="width:100%">
+      📋 Copiar boletos apartados
+    </button>
     <button onclick="closeSellerModal()" style="width:100%;margin-top:10px">
       Cerrar
     </button>
@@ -375,6 +402,8 @@ button {cursor:pointer;background:#202938;color:white;border:0}
     </div>
   </div>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script>
 const SUPABASE_URL = "https://mrrywgponjboqjsbumls.supabase.co";
@@ -619,6 +648,9 @@ function openSellerModal(index) {
       `;
     }).join("");
 
+  const hasReserved = seller.tickets.some(t => getEstatus(t) === "apartado");
+  document.getElementById("sellerCopyBtn").style.display = hasReserved ? "" : "none";
+
   document.getElementById("sellerModal").classList.add("open");
 }
 
@@ -643,38 +675,119 @@ function closeSellerModal() {
   document.getElementById("sellerModal").classList.remove("open");
 }
 
+const pad3 = n => String(n).padStart(3, "0");
+
+function formatTicketList(list) {
+  return list
+    .slice()
+    .sort((a, b) => Number(a.numero) - Number(b.numero))
+    .map(t => pad3(t.numero))
+    .join(", ");
+}
+
+let toastTimer = null;
+function showToast(message) {
+  const el = document.getElementById("toast");
+  el.textContent = message;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2500);
+}
+
+async function copyToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (e) { /* usa respaldo */ }
+
+  // Respaldo para navegadores / contextos sin Clipboard API
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  document.body.removeChild(area);
+  return ok;
+}
+
+async function copyTickets(list, description) {
+  if (!tickets.length) {
+    showToast("Aún no se cargan los boletos.");
+    return;
+  }
+  if (!list.length) {
+    showToast(`No hay ${description} para copiar.`);
+    return;
+  }
+  const ok = await copyToClipboard(formatTicketList(list));
+  showToast(ok
+    ? `✅ ${list.length} ${description} copiados`
+    : "No se pudo copiar al portapapeles.");
+}
+
+function copyAvailable() {
+  copyTickets(tickets.filter(t => getEstatus(t) === "libre"), "boletos disponibles");
+}
+
+function copyAvailableAndReserved() {
+  copyTickets(
+    tickets.filter(t => ["libre", "apartado"].includes(getEstatus(t))),
+    "boletos disponibles y apartados"
+  );
+}
+
+function copySellerTickets() {
+  const seller = sellerRanking.find(
+    s => s.name.toLocaleLowerCase("es") === openSellerKey
+  );
+  if (!seller) return;
+  copyTickets(
+    seller.tickets.filter(t => getEstatus(t) === "apartado"),
+    `boletos apartados de ${seller.name}`
+  );
+}
+
 function fillStatusSelect(currentStatus) {
   const field = document.getElementById("statusField");
   const select = document.getElementById("ticketStatus");
   const hint = document.getElementById("statusHint");
   const logged = isLoggedIn();
 
-  if (!logged) {
-    field.style.display = "none";
-    select.innerHTML = "";
-    select.value = "";
-    hint.textContent = "";
-    return;
-  }
-
   field.style.display = "block";
 
+  // Solo usuarios con sesión ven la opción "Pagado"
   const options = [
     { value: "libre", label: "Libre / Disponible" },
     { value: "vendido", label: "Vendido" },
-    { value: "pagado", label: "Pagado" },
+    { value: "pagado", label: "Pagado", loggedOnly: true },
     { value: "apartado", label: "Apartado" }
   ];
 
-  select.innerHTML = options.map(opt =>
+  // Un boleto ya pagado no puede modificarse sin sesión
+  const lockedPaid = !logged && currentStatus === "pagado";
+  const visible = lockedPaid
+    ? options.filter(o => o.value === "pagado")
+    : options.filter(o => logged || !o.loggedOnly);
+
+  select.innerHTML = visible.map(opt =>
     `<option value="${opt.value}">${opt.label}</option>`
   ).join("");
 
-  select.value = options.some(o => o.value === currentStatus)
+  select.value = visible.some(o => o.value === currentStatus)
     ? currentStatus
     : "vendido";
-  select.disabled = false;
-  hint.textContent = "Puedes marcar Pagado o Apartado.";
+  select.disabled = lockedPaid;
+  hint.textContent = lockedPaid
+    ? "Solo usuarios con sesión pueden modificar un boleto pagado."
+    : logged
+      ? "Puedes marcar Vendido, Pagado o Apartado."
+      : "Inicia sesión para marcar un boleto como Pagado.";
 }
 
 document.getElementById("sellerRanking").addEventListener("click", event => {
@@ -737,8 +850,11 @@ function openModal(number) {
   document.getElementById("seller").value = t.vendedor || "";
   fillStatusSelect(estatus === "libre" ? "vendido" : estatus);
 
+  const lockedPaid = !isLoggedIn() && estatus === "pagado";
   document.getElementById("releaseBtn").style.display =
-    estatus !== "libre" ? "block" : "none";
+    estatus !== "libre" && !lockedPaid ? "block" : "none";
+  document.getElementById("saveBtn").style.display =
+    lockedPaid ? "none" : "";
   document.getElementById("saveBtn").textContent =
     estatus !== "libre" ? "Actualizar boleto" : "Guardar venta";
 
@@ -759,14 +875,19 @@ async function saveSale() {
   const current = tickets.find(x => x.numero === selected);
   const wasLibre = current ? getEstatus(current) === "libre" : true;
 
-  // Sin sesión: solo vende (o actualiza datos) como "vendido"; no cambia a pagado/apartado/libre desde el select
-  let estatus = isLoggedIn()
-    ? document.getElementById("ticketStatus").value
-    : (wasLibre ? "vendido" : getEstatus(current));
+  const currentEstatus = current ? getEstatus(current) : "libre";
+  let estatus = document.getElementById("ticketStatus").value;
 
-  if (!isLoggedIn() && (estatus === "pagado" || estatus === "apartado")) {
-    alert("Solo usuarios con sesión pueden marcar Pagado o Apartado.");
-    return;
+  // Sin sesión: no se puede marcar Pagado ni modificar un boleto ya pagado
+  if (!isLoggedIn()) {
+    if (currentEstatus === "pagado") {
+      alert("Solo usuarios con sesión pueden modificar un boleto pagado.");
+      return;
+    }
+    if (estatus === "pagado") {
+      alert("Solo usuarios con sesión pueden marcar un boleto como Pagado.");
+      return;
+    }
   }
 
   if (estatus !== "libre" && (!buyer || !seller)) {
@@ -817,6 +938,11 @@ async function saveSale() {
 
 async function releaseSale() {
   if (selected === null || busy) return;
+  const current = tickets.find(x => x.numero === selected);
+  if (!isLoggedIn() && current && getEstatus(current) === "pagado") {
+    alert("Solo usuarios con sesión pueden liberar un boleto pagado.");
+    return;
+  }
   if (!confirm("¿Seguro que deseas liberar este boleto?")) return;
 
   busy = true;
