@@ -339,7 +339,7 @@ button {cursor:pointer;background:#202938;color:white;border:0}
 
   <section class="seller-ranking-section">
     <h2>🏆 Ranking de vendedores</h2>
-    <p class="sub">Personas que más boletos han vendido</p>
+    <p class="sub">Personas que más boletos han vendido (vendidos y pagados)</p>
     <div id="sellerRanking"></div>
   </section>
 </main>
@@ -589,12 +589,16 @@ function renderSellerRanking() {
   sellerRanking = Array.from(sellers.values())
     .map(seller => ({
       ...seller,
-      tickets: seller.tickets.sort((a, b) => Number(a.numero) - Number(b.numero))
+      tickets: seller.tickets.sort((a, b) => Number(a.numero) - Number(b.numero)),
+      // Vendidos = boletos vendidos + pagados (los apartados no cuentan para el ranking)
+      soldCount: seller.tickets.filter(t => ["vendido", "pagado"].includes(getEstatus(t))).length,
+      reservedCount: seller.tickets.filter(t => getEstatus(t) === "apartado").length
     }))
-    .sort((a, b) => {
-      const difference = b.tickets.length - a.tickets.length;
-      return difference || a.name.localeCompare(b.name, "es");
-    });
+    .sort((a, b) =>
+      (b.soldCount - a.soldCount) ||
+      (b.reservedCount - a.reservedCount) ||
+      a.name.localeCompare(b.name, "es")
+    );
 
   const container = document.getElementById("sellerRanking");
 
@@ -617,10 +621,11 @@ function renderSellerRanking() {
           <div class="seller-info">
             <div class="seller-name">${escapeSellerHTML(seller.name)}</div>
             <div class="seller-count">
-              ${seller.tickets.length} ${seller.tickets.length === 1 ? "boleto" : "boletos"}
+              • ${seller.soldCount} ${seller.soldCount === 1 ? "vendido" : "vendidos"}
+              • ${seller.reservedCount} ${seller.reservedCount === 1 ? "apartado" : "apartados"}
             </div>
           </div>
-          <div class="seller-total">${money(seller.tickets.length * PRICE)}</div>
+          <div class="seller-total">${money(seller.soldCount * PRICE)}</div>
         </div>
       `).join("")}
     </div>
